@@ -104,7 +104,11 @@ final class TrackStore {
     }
 
     List<HistoryWalk> history(Map<Walk, Summary> cache, Map<String, String> manualGroups) {
-        List<Walk> walks = list();
+        return history(list(), cache, manualGroups);
+    }
+
+    List<HistoryWalk> history(List<Walk> newestFirst, Map<Walk, Summary> cache, Map<String, String> manualGroups) {
+        List<Walk> walks = new ArrayList<>(newestFirst);
         Collections.reverse(walks);
         Map<Walk, Summary> used = new HashMap<>();
         List<List<Walk>> outings = new ArrayList<>();

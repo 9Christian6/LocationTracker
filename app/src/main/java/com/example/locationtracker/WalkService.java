@@ -374,6 +374,8 @@ public final class WalkService extends Service implements LocationListener {
             outingDistance = 0;
             firstPointNanos = lastPoint.getElapsedRealtimeNanos();
             writer = store.start(lastPoint.getTime(), previous, next, walkSeconds(fix));
+            CalendarExport.recordingRevision++;
+            CalendarExport.schedule(this);
         } else {
             writer.add(next, walkSeconds(fix));
         }

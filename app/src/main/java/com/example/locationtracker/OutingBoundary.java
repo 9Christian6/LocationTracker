@@ -2,7 +2,7 @@ package com.example.locationtracker;
 
 final class OutingBoundary {
     static final long SHORT_PAUSE_MS = 2 * 60_000;
-    private static final long MAX_PAUSE_MS = 8 * 60_000;
+    static final long MAX_PAUSE_MS = 8 * 60_000;
 
     private OutingBoundary() {}
 

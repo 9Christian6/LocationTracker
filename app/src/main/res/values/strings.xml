@@ -31,4 +31,18 @@
     <string name="merge_walks">Merge walks</string>
     <string name="merge_action">Merge</string>
     <string name="merge_failed">Could not save the merge.</string>
+    <string name="add_to_calendar">Add to calendar</string>
+    <string name="walk_calendar_title" translatable="false">spazieren</string>
+    <string name="no_calendar_editor">No calendar app is available to create the event.</string>
+    <string name="automatic_calendar_events">Automatic calendar events</string>
+    <string name="calendar_picker">Choose a calendar for future walks</string>
+    <string name="calendar_account_label">%1$s (%2$s)</string>
+    <string name="calendar_change">Change calendar</string>
+    <string name="calendar_turn_off">Turn off</string>
+    <string name="auto_calendar_enabled">The app adds future walks after they finish.</string>
+    <string name="auto_calendar_saved">Automatic events enabled for future walks.</string>
+    <string name="auto_calendar_disabled">Automatic calendar events turned off.</string>
+    <string name="no_writable_calendars">No writable calendars found. Set up your calendar sync on this phone first.</string>
+    <string name="calendar_permission_needed">Calendar access is needed to add walks automatically.</string>
+    <string name="calendar_settings_failed">Could not complete the calendar action.</string>
 </resources>

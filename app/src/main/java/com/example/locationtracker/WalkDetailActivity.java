@@ -1,10 +1,12 @@
 package com.example.locationtracker;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.CalendarContract;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.WebResourceRequest;
@@ -43,6 +45,9 @@ public final class WalkDetailActivity extends Activity {
     private TextView duration;
     private TextView note;
     private TextView empty;
+    private Button calendar;
+    private long eventStartMillis;
+    private long eventEndMillis;
     private WebView map;
     private boolean ready;
     private boolean drawn;
@@ -86,6 +91,12 @@ public final class WalkDetailActivity extends Activity {
         note.setText(R.string.estimated_duration_note);
         note.setVisibility(View.GONE);
         controls.addView(note);
+
+        calendar = new Button(this);
+        calendar.setText(R.string.add_to_calendar);
+        calendar.setEnabled(false);
+        calendar.setOnClickListener(view -> addToCalendar());
+        controls.addView(calendar, new LinearLayout.LayoutParams(-2, -2));
         screen.addView(controls);
 
         FrameLayout mapArea = new FrameLayout(this);
@@ -149,7 +160,7 @@ public final class WalkDetailActivity extends Activity {
         if (parts.isEmpty() || parts.size() != filenames.length) {
             generation++;
             requested = null;
-            show(null);
+            show(null, 0);
             return;
         }
         if (parts.equals(requested)) return;
@@ -167,13 +178,18 @@ public final class WalkDetailActivity extends Activity {
             }
             TrackStore.Track loaded = result;
             runOnUiThread(() -> {
-                if (request == generation) show(loaded);
+                if (request == generation) show(loaded, first);
             });
         });
     }
 
-    private void show(TrackStore.Track loaded) {
+    private void show(TrackStore.Track loaded, long startMillis) {
         track = loaded;
+        eventStartMillis = startMillis;
+        long seconds = loaded == null ? 0 : loaded.stats().durationSeconds();
+        eventEndMillis = seconds > 0 && seconds <= (Long.MAX_VALUE - startMillis) / 1000
+                ? startMillis + seconds * 1000 : startMillis;
+        calendar.setEnabled(eventEndMillis > eventStartMillis);
         if (loaded == null) {
             empty.setText(R.string.load_error);
             empty.setVisibility(View.VISIBLE);
@@ -185,6 +201,19 @@ public final class WalkDetailActivity extends Activity {
             duration.setText(WalkStatsText.duration(this, loaded.stats()));
             note.setVisibility(loaded.stats().estimatedDuration() ? View.VISIBLE : View.GONE);
             drawRoute();
+        }
+    }
+
+    private void addToCalendar() {
+        Intent event = new Intent(Intent.ACTION_INSERT)
+                .setData(CalendarContract.Events.CONTENT_URI)
+                .putExtra(CalendarContract.Events.TITLE, getString(R.string.walk_calendar_title))
+                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, eventStartMillis)
+                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, eventEndMillis);
+        try {
+            startActivity(event);
+        } catch (ActivityNotFoundException error) {
+            Toast.makeText(this, R.string.no_calendar_editor, Toast.LENGTH_LONG).show();
         }
     }
 

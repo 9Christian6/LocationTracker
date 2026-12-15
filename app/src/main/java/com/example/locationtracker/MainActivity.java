@@ -34,6 +34,7 @@ import java.util.concurrent.Executors;
 public final class MainActivity extends Activity {
     private static final int REQUEST_LOCATION = 1;
     private static final int REQUEST_OPTIONAL = 2;
+    private static final int REQUEST_CALENDAR = 3;
 
     private final ExecutorService disk = Executors.newSingleThreadExecutor();
     private final Map<TrackStore.Walk, TrackStore.Summary> index = new HashMap<>();
@@ -93,6 +94,11 @@ public final class MainActivity extends Activity {
         });
         controls.addView(toggle);
 
+        Button calendar = new Button(this);
+        calendar.setText(R.string.automatic_calendar_events);
+        calendar.setOnClickListener(view -> showCalendarOptions());
+        controls.addView(calendar, new LinearLayout.LayoutParams(-2, -2));
+
         TextView historyLabel = new TextView(this);
         historyLabel.setText(R.string.saved_walks);
         historyLabel.setTextSize(20);
@@ -139,6 +145,7 @@ public final class MainActivity extends Activity {
         super.onStart();
         visible = true;
         WalkService.observers.add(changes);
+        CalendarExport.schedule(this);
         refresh();
     }
 
@@ -292,6 +299,65 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void showCalendarOptions() {
+        if (CalendarExport.setting(this) == null) {
+            chooseCalendar();
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.automatic_calendar_events)
+                .setMessage(R.string.auto_calendar_enabled)
+                .setPositiveButton(R.string.calendar_change, (dialog, which) -> chooseCalendar())
+                .setNegativeButton(R.string.calendar_turn_off, (dialog, which) -> {
+                    if (CalendarExport.disable(this)) {
+                        Toast.makeText(this, R.string.auto_calendar_disabled, Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, R.string.calendar_settings_failed, Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNeutralButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void chooseCalendar() {
+        if (!CalendarExport.hasPermission(this)) {
+            requestPermissions(new String[]{Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR},
+                    REQUEST_CALENDAR);
+            return;
+        }
+        disk.execute(() -> {
+            List<CalendarExport.Target> targets;
+            try {
+                targets = CalendarExport.writableCalendars(this);
+            } catch (RuntimeException error) {
+                runOnUiThread(() -> {
+                    if (visible) Toast.makeText(this, R.string.calendar_settings_failed, Toast.LENGTH_LONG).show();
+                });
+                return;
+            }
+            runOnUiThread(() -> {
+                if (!visible) return;
+                if (targets.isEmpty()) {
+                    Toast.makeText(this, R.string.no_writable_calendars, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                String[] labels = targets.stream().map(target -> target.account().isEmpty()
+                        ? target.label() : getString(R.string.calendar_account_label, target.label(), target.account()))
+                        .toArray(String[]::new);
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.calendar_picker)
+                        .setItems(labels, (dialog, which) -> {
+                            int message = CalendarExport.enable(this, targets.get(which))
+                                    ? R.string.auto_calendar_saved : R.string.calendar_settings_failed;
+                            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                        })
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+            });
+        });
+    }
+
     private boolean hasPreciseLocation() {
         return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
@@ -352,6 +418,11 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == REQUEST_CALENDAR) {
+            if (CalendarExport.hasPermission(this)) chooseCalendar();
+            else Toast.makeText(this, R.string.calendar_permission_needed, Toast.LENGTH_LONG).show();
+            return;
+        }
         if (requestCode != REQUEST_LOCATION && requestCode != REQUEST_OPTIONAL) return;
 
         permissionPending = false;
