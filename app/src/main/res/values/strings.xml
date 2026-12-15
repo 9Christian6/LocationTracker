@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Location Tracker</string>
+    <string name="walks">Walks</string>
+    <string name="saved_walks">Saved walks</string>
+    <string name="load_error">This walk could not be loaded.</string>
+    <string name="starting">Starting walk detection…</string>
+    <string name="stop_detection">Stop detection</string>
+    <string name="enable_detection">Enable walk detection</string>
+    <string name="map_description">Map of the selected walk</string>
+    <string name="no_browser">No browser available</string>
+    <string name="enable_location">Turn on Android location to detect walks</string>
+    <string name="start_error">Could not start walk detection</string>
+    <string name="precise_location">Allow precise location in Android app settings to record walks.</string>
+    <string name="loading_walks">Loading saved walks…</string>
+    <string name="loading_walk">Loading walk…</string>
+    <string name="empty_history">Your walks will appear here after they are recorded.</string>
+    <string name="back_to_walks">Back to walks</string>
+    <string name="walk_detail">Walk details</string>
+    <string name="walk_row_stats">%1$s · %2$s</string>
+    <string name="distance_label">Distance</string>
+    <string name="duration_label">Duration</string>
+    <string name="distance_meters">%1$s m</string>
+    <string name="distance_kilometers">%1$s km</string>
+    <string name="duration_unavailable">Duration unavailable</string>
+    <string name="duration_estimate">≈%1$s</string>
+    <string name="estimated_duration_note">Duration estimated from saved timestamps.</string>
+    <string name="stat_unavailable">Unavailable</string>
+    <string name="precise_location_needed">Allow precise location to start walk detection</string>
+    <string name="walk_date_range">%1$s – %2$s</string>
+    <string name="merge_walks">Merge walks</string>
+    <string name="merge_action">Merge</string>
+    <string name="merge_failed">Could not save the merge.</string>
+</resources>

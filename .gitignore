@@ -1,0 +1,10 @@
+.gradle/
+.idea/
+**/build/
+*.iml
+local.properties
+
+# Eclipse and Buildship metadata
+.project
+.classpath
+.settings/

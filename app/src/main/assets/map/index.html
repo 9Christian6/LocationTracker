@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://tile.openstreetmap.org">
+  <link rel="stylesheet" href="leaflet.css">
+  <style>
+    html, body, #map { height: 100%; margin: 0; background: #e8ede4; }
+    .fit-walk { min-height: 36px; border: 1px solid #8a9b91; border-radius: 4px; background: white; color: #142b23; padding: 0 12px; }
+  </style>
+  <title>Walk map</title>
+  <script defer src="leaflet.js"></script>
+  <script defer src="walk-map.js"></script>
+</head>
+<body><div id="map" aria-label="Walk map"></div></body>
+</html>
