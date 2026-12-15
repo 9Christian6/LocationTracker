@@ -300,15 +300,19 @@ public final class MainActivity extends Activity {
     }
 
     private void showCalendarOptions() {
-        if (CalendarExport.setting(this) == null) {
-            chooseCalendar();
+        CalendarExport.Setting setting = CalendarExport.setting(this);
+        if (setting == null) {
+            chooseCalendarDestination();
             return;
         }
 
+        int message = setting.caldav() == null ? R.string.auto_calendar_enabled
+                : CalendarExport.calDavNeedsAttention(this) ? R.string.caldav_needs_attention
+                : R.string.caldav_enabled;
         new AlertDialog.Builder(this)
                 .setTitle(R.string.automatic_calendar_events)
-                .setMessage(R.string.auto_calendar_enabled)
-                .setPositiveButton(R.string.calendar_change, (dialog, which) -> chooseCalendar())
+                .setMessage(message)
+                .setPositiveButton(R.string.calendar_change, (dialog, which) -> chooseCalendarDestination())
                 .setNegativeButton(R.string.calendar_turn_off, (dialog, which) -> {
                     if (CalendarExport.disable(this)) {
                         Toast.makeText(this, R.string.auto_calendar_disabled, Toast.LENGTH_SHORT).show();
@@ -317,6 +321,18 @@ public final class MainActivity extends Activity {
                     }
                 })
                 .setNeutralButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void chooseCalendarDestination() {
+        String[] destinations = {getString(R.string.calendar_android), getString(R.string.caldav_direct)};
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.automatic_calendar_events)
+                .setItems(destinations, (dialog, which) -> {
+                    if (which == 0) chooseCalendar();
+                    else startActivity(new Intent(this, CalDavSetupActivity.class));
+                })
+                .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 

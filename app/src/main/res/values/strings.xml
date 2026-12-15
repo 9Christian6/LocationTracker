@@ -45,4 +45,18 @@
     <string name="no_writable_calendars">No writable calendars found. Set up your calendar sync on this phone first.</string>
     <string name="calendar_permission_needed">Calendar access is needed to add walks automatically.</string>
     <string name="calendar_settings_failed">Could not complete the calendar action.</string>
+    <string name="calendar_android">Calendar synced to Android</string>
+    <string name="caldav_direct">CalDAV server</string>
+    <string name="caldav_instructions">Enter the full HTTPS URL of your personal calendar and its login. Use an app password if your provider requires one.</string>
+    <string name="caldav_url">Full calendar URL</string>
+    <string name="caldav_username">Username</string>
+    <string name="caldav_password">Password or app password</string>
+    <string name="caldav_test_enable">Test connection and enable</string>
+    <string name="caldav_details_required">Enter a full HTTPS calendar URL, your username, and a password.</string>
+    <string name="caldav_checking">Checking the calendar…</string>
+    <string name="caldav_login_failed">The server rejected the login or denied calendar access.</string>
+    <string name="caldav_wrong_url">Use the full URL of the calendar itself, including its path.</string>
+    <string name="caldav_unreachable">Could not reach the calendar over HTTPS. Check the URL and try again.</string>
+    <string name="caldav_needs_attention">The CalDAV server rejected an automatic export. Check your calendar URL, login, and write access.</string>
+    <string name="caldav_enabled">The app sends future walks directly to your CalDAV calendar after they finish.</string>
 </resources>

@@ -14,6 +14,8 @@ import android.net.Uri;
 import android.provider.CalendarContract.Calendars;
 import android.provider.CalendarContract.Events;
 
+import java.io.IOException;
+import java.security.GeneralSecurityException;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -21,13 +23,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
+import javax.net.ssl.SSLHandshakeException;
+import javax.net.ssl.SSLPeerUnverifiedException;
+
 final class CalendarExport {
     private static final int JOB_ID = 710;
     private static final String[] CALENDAR_COLUMNS = {Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME,
             Calendars.ACCOUNT_NAME, Calendars.ACCOUNT_TYPE, Calendars.NAME};
 
     record Target(long id, String label, String account, String type, String name) {}
-    record Setting(long since, long id, String account, String type, String name) {}
+    record CalDav(String url, String username, String passwordCiphertext) {}
+    record Setting(long since, long id, String account, String type, String name, CalDav caldav) {}
 
     // New recordings and job lifecycle callbacks run on the app's main thread.
     static long recordingRevision;
@@ -49,19 +55,46 @@ final class CalendarExport {
 
     static synchronized Setting setting(Context context) {
         SharedPreferences prefs = settings(context);
-        if (!prefs.contains("id")) return null;
+        CalDav direct = prefs.contains("caldav_url")
+                ? new CalDav(prefs.getString("caldav_url", ""), prefs.getString("caldav_user", ""),
+                        prefs.getString("caldav_secret", "")) : null;
+        if (!prefs.contains("id") && direct == null) return null;
         return new Setting(prefs.getLong("since", 0), prefs.getLong("id", -1),
-                prefs.getString("account", ""), prefs.getString("type", ""), prefs.getString("name", ""));
+                prefs.getString("account", ""), prefs.getString("type", ""), prefs.getString("name", ""), direct);
     }
 
     static synchronized boolean enable(Context context, Target target) {
         Setting previous = setting(context);
         long since = previous != null && sameTarget(previous, target) ? previous.since() : System.currentTimeMillis();
-        if (!settings(context).edit().putLong("since", since)
+        if (!settings(context).edit().clear().putLong("since", since)
                 .putLong("id", target.id()).putString("account", target.account())
                 .putString("type", target.type()).putString("name", target.name()).commit()) return false;
-        schedule(context);
+        replaceJob(context);
         return true;
+    }
+
+    static synchronized boolean enableCalDav(Context context, String url, String user, String ciphertext) {
+        Setting previous = setting(context);
+        CalDav old = previous == null ? null : previous.caldav();
+        long since = old != null && old.url().equals(url) && old.username().equals(user)
+                ? previous.since() : System.currentTimeMillis();
+        if (!settings(context).edit().clear().putLong("since", since).putString("caldav_url", url)
+                .putString("caldav_user", user).putString("caldav_secret", ciphertext).commit()) return false;
+        replaceJob(context);
+        return true;
+    }
+
+    static boolean calDavNeedsAttention(Context context) {
+        return settings(context).getBoolean("caldav_blocked", false);
+    }
+
+    private static synchronized void blockCalDav(Context context, Setting failed) {
+        if (failed.equals(setting(context))) settings(context).edit().putBoolean("caldav_blocked", true).commit();
+    }
+
+    private static void replaceJob(Context context) {
+        context.getSystemService(JobScheduler.class).cancel(JOB_ID);
+        schedule(context);
     }
 
     static synchronized boolean disable(Context context) {
@@ -71,22 +104,27 @@ final class CalendarExport {
     }
 
     static void schedule(Context context) {
-        if (setting(context) == null || !hasPermission(context)) return;
+        Setting chosen = setting(context);
+        if (!ready(context, chosen)) return;
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
-        if (scheduler.getPendingJob(JOB_ID) == null) enqueue(context, scheduler);
+        if (scheduler.getPendingJob(JOB_ID) == null) enqueue(context, scheduler, chosen);
     }
 
     static void reschedule(Context context) {
-        if (setting(context) != null && hasPermission(context)) {
-            enqueue(context, context.getSystemService(JobScheduler.class));
-        }
+        Setting chosen = setting(context);
+        if (ready(context, chosen)) enqueue(context, context.getSystemService(JobScheduler.class), chosen);
     }
 
-    private static void enqueue(Context context, JobScheduler scheduler) {
-        scheduler.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(context, CalendarExportJob.class))
+    private static boolean ready(Context context, Setting chosen) {
+        return chosen != null && (chosen.caldav() == null ? hasPermission(context) : !calDavNeedsAttention(context));
+    }
+
+    private static void enqueue(Context context, JobScheduler scheduler, Setting chosen) {
+        JobInfo.Builder job = new JobInfo.Builder(JOB_ID, new ComponentName(context, CalendarExportJob.class))
                 .setMinimumLatency(OutingBoundary.MAX_PAUSE_MS + 1000)
-                .setPersisted(true)
-                .build());
+                .setPersisted(true);
+        if (chosen.caldav() != null) job.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY);
+        scheduler.schedule(job.build());
     }
 
     static List<Target> writableCalendars(Context context) {
@@ -112,9 +150,20 @@ final class CalendarExport {
     // Returns whether any outings should be checked again after the current recording window.
     static boolean exportFinished(Context context, BooleanSupplier cancelled) {
         Setting setting = setting(context);
-        if (setting == null || !hasPermission(context)) return false;
-        boolean targetAvailable = writableCalendars(context).stream().anyMatch(target -> sameTarget(setting, target));
-        if (!targetAvailable) return false;
+        if (!ready(context, setting)) return false;
+        CalDav direct = setting.caldav();
+        CalDavClient client = null;
+        if (direct == null) {
+            if (writableCalendars(context).stream().noneMatch(target -> sameTarget(setting, target))) return false;
+        } else {
+            try {
+                client = new CalDavClient(direct.url(), direct.username(),
+                        CalendarPassword.decrypt(direct.passwordCiphertext()));
+            } catch (GeneralSecurityException | IOException | IllegalArgumentException error) {
+                blockCalDav(context, setting);
+                return false;
+            }
+        }
 
         TrackStore store = new TrackStore(context.getFilesDir());
         SharedPreferences receipts = exported(context);
@@ -133,9 +182,29 @@ final class CalendarExport {
                 continue;
             }
             if (outing.stats() == null || outing.stats().durationSeconds() <= 0) continue;
-            if (!saveEvent(context, setting, outing)) {
-                pending = true;
-                continue;
+            long start = outing.startMillis();
+            long duration = outing.stats().durationSeconds();
+            if (duration > (Long.MAX_VALUE - start) / 1000) continue;
+            long end = start + duration * 1000;
+            String recording = outing.parts().get(0).file().getName();
+            if (client == null) {
+                if (!saveAndroidEvent(context, setting, recording, start, end)) {
+                    pending = true;
+                    continue;
+                }
+            } else {
+                try {
+                    client.addWalk(recording, start, end);
+                } catch (CalDavClient.Rejected error) {
+                    if (error.retryable()) return true;
+                    blockCalDav(context, setting);
+                    return false;
+                } catch (SSLHandshakeException | SSLPeerUnverifiedException error) {
+                    blockCalDav(context, setting);
+                    return false;
+                } catch (IOException error) {
+                    return true;
+                }
             }
             SharedPreferences.Editor receipt = receipts.edit();
             for (TrackStore.Walk part : outing.parts()) receipt.putBoolean(part.file().getName(), true);
@@ -149,13 +218,10 @@ final class CalendarExport {
                 && target.type().equals(setting.type()) && target.name().equals(setting.name());
     }
 
-    private static boolean saveEvent(Context context, Setting setting, TrackStore.HistoryWalk outing) {
+    private static boolean saveAndroidEvent(Context context, Setting setting, String recording,
+                                            long start, long end) {
         String title = context.getString(R.string.walk_calendar_title);
-        long start = outing.startMillis();
-        long duration = outing.stats().durationSeconds();
-        if (duration > (Long.MAX_VALUE - start) / 1000) return true;
-        long end = start + duration * 1000;
-        String marker = "locationtracker://walk/" + outing.parts().get(0).file().getName();
+        String marker = "locationtracker://walk/" + recording;
         ContentResolver resolver = context.getContentResolver();
         try (Cursor matches = resolver.query(Events.CONTENT_URI, new String[]{Events._ID},
                 Events.CALENDAR_ID + " = ? AND " + Events.DELETED + " = 0 AND (" + Events.CUSTOM_APP_URI
